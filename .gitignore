@@ -1,0 +1,9 @@
+data/**
+!data/**/
+!data/**/.gitkeep
+models/**
+!models/.gitkeep
+__pycache__/
+.ipynb_checkpoints/
+.venv/
+venv/

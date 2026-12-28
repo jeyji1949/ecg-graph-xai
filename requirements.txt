@@ -1,0 +1,4 @@
+# Add a library only when a step needs it.
+pandas
+jupyter
+h5py
