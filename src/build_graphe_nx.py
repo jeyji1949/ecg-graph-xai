@@ -3,6 +3,7 @@ import matplotlib.pyplot as plt
 import networkx as nx
 import neurokit2 as nk
 import numpy as np
+from pyvis.network import Network
 from scipy.signal import butter, sosfiltfilt
 
 EXAM_ID = 389748          # the RBBB example. Normal example: 1126697
@@ -113,6 +114,52 @@ G.add_edges_from(links_between_beats, kind="next_beat")
 print("NetworkX graph:", G.number_of_nodes(), "nodes,", G.number_of_edges(), "edges")
 print("Neighbors of the first dot:", G.degree(0))
 
+# ---------- save the graph as a file for Gephi ----------
+H = nx.Graph()                                    # a copy with only simple information
+start_place = nx.spring_layout(G, seed=1)         # starting positions for the dots
+rgb = {"P": (0, 128, 0), "QRS": (255, 0, 0), "T": (128, 0, 128)}
+for n, d in G.nodes(data=True):
+    red, green, blue = rgb[d["wave"]]
+    x, y = start_place[n]
+    H.add_node(int(n), label=d["wave"] + " " + d["lead"] + " b" + str(d["beat"] + 1),
+               wave=d["wave"], lead=d["lead"], beat=int(d["beat"] + 1),
+               gap=round(float(d["gap"]), 2),
+               shape=",".join(str(round(float(v), 3)) for v in d["shape"]),
+               viz={"color": {"r": red, "g": green, "b": blue, "a": 1.0},
+                    "position": {"x": float(x) * 1000, "y": float(y) * 1000, "z": 0.0},
+                    "size": 10.0})
+relation = {"lead": "next wave", "between_leads": "other lead", "next_beat": "next beat"}
+for a, b, kind in G.edges(data="kind"):
+    H.add_edge(int(a), int(b), label=relation[kind], relation=relation[kind])
+nx.write_gexf(H, "results/figures/ecg_graph.gexf")
+print("Saved results/figures/ecg_graph.gexf")
+
+# ---------- interactive network graph (open the .html file in a browser) ----------
+def save_network(beats_shown, leads_shown, file_name, show_labels):
+    net = Network(height="750px", width="100%", cdn_resources="in_line")
+    wanted = [n for n in G.nodes if G.nodes[n]["beat"] < beats_shown
+              and G.nodes[n]["lead"] in leads_shown]
+    for n in wanted:
+        d = G.nodes[n]
+        name = d["wave"] + " " + d["lead"] + " b" + str(d["beat"] + 1)
+        net.add_node(int(n), label=name if show_labels else " ",
+                     title=name, color=COLORS[d["wave"]],   # title = text on mouse hover
+                     size=18 if show_labels else 8)
+    link_names = {"lead": "next wave", "between_leads": "other lead",
+                  "next_beat": "next beat"}
+    link_colors = {"lead": "black", "between_leads": "orange", "next_beat": "blue"}
+    for a, b, kind in G.subgraph(wanted).edges(data="kind"):
+        net.add_edge(int(a), int(b), color=link_colors[kind], title=link_names[kind],
+                     label=link_names[kind] if show_labels else " ")
+    # how strongly the dots push each other away
+    net.barnes_hut(gravity=-6000, spring_length=160 if show_labels else 60)
+    net.write_html("results/figures/" + file_name)
+    print("Saved results/figures/" + file_name)
+
+
+save_network(2, ["DII", "V1", "V6"], "network_zoom.html", show_labels=True)
+save_network(len(beats), LEADS, "network_full.html", show_labels=False)
+
 # ---------- picture 1: one beat, in rows (leads) and columns (waves) ----------
 one_beat = G.subgraph([n for n in G.nodes if G.nodes[n]["beat"] == first])
 place = {}
@@ -136,13 +183,80 @@ plt.title("One beat (columns: P, QRS, T)")
 plt.axis("off")
 plt.savefig("results/figures/nx_one_beat.png", dpi=110)
 
-# ---------- picture 2: the whole recording as one graph ----------
-place = nx.spring_layout(G, seed=1)              # linked dots are pulled together
-plt.figure(figsize=(12, 12))
-nx.draw_networkx_nodes(G, place, node_size=40,
-                       node_color=[COLORS[G.nodes[n]["wave"]] for n in G.nodes])
-nx.draw_networkx_edges(G, place, alpha=0.08)
-plt.title("Whole recording: green = P, red = QRS, purple = T")
+# ---------- picture 2: three beats side by side, easy to read ----------
+shown = G.subgraph([n for n in G.nodes if G.nodes[n]["beat"] < 3])
+place = {}
+for n in shown.nodes:
+    column = WAVES.index(G.nodes[n]["wave"])
+    row = LEADS.index(G.nodes[n]["lead"])
+    place[n] = (G.nodes[n]["beat"] * 4 + column, -row)     # left to right = time
+
+plt.figure(figsize=(16, 10))
+along = [(a, b) for a, b, kind in shown.edges(data="kind") if kind == "lead"]
+next_beat = [(a, b) for a, b, kind in shown.edges(data="kind") if kind == "next_beat"]
+# between leads: all 12 are linked to each other. Drawing every link would hide
+# the picture, so we draw one orange line down each column instead.
+nx.draw_networkx_edges(shown, place, edgelist=next_beat, edge_color="blue",
+                       alpha=0.35, arrows=True, arrowstyle="-",
+                       connectionstyle="arc3,rad=-0.12", node_size=420)
+for x in sorted(set(x for x, y in place.values())):
+    plt.plot([x, x], [0, -11], color="orange", linewidth=3, alpha=0.5, zorder=0)
+nx.draw_networkx_edges(shown, place, edgelist=along, width=1.5)
+nx.draw_networkx_nodes(shown, place, node_size=420,
+                       node_color=[COLORS[G.nodes[n]["wave"]] for n in shown.nodes])
+nx.draw_networkx_labels(shown, place, font_size=7, font_color="white",
+                        labels={n: G.nodes[n]["lead"] for n in shown.nodes})
+for beat in range(3):
+    plt.text(beat * 4 + 1, 1.3, "BEAT " + str(beat + 1), ha="center", fontsize=14)
+    for column, wave in enumerate(WAVES):
+        plt.text(beat * 4 + column, 0.6, wave, ha="center", fontsize=12,
+                 color=COLORS[wave])
+plt.ylim(-12, 2)
+plt.title("First 3 beats. black = same lead | orange = all leads linked together | "
+          "blue = next beat")
 plt.axis("off")
-plt.savefig("results/figures/nx_whole_graph.png", dpi=130)
+plt.tight_layout()
+plt.savefig("results/figures/nx_three_beats.png", dpi=130)
+plt.show()
+
+# ---------- picture 3: zoom with node names and relation types ----------
+# only 2 leads and 2 beats, so that every name and every link stays readable
+small = G.subgraph([n for n in G.nodes if G.nodes[n]["beat"] < 2
+                    and G.nodes[n]["lead"] in ["DII", "V1"]])
+place = {}
+for n in small.nodes:
+    x = G.nodes[n]["beat"] * 8 + WAVES.index(G.nodes[n]["wave"]) * 2.5
+    y = 2 if G.nodes[n]["lead"] == "DII" else -2
+    place[n] = (x, y)
+
+plt.figure(figsize=(16, 9))
+link_colors = {"lead": "black", "between_leads": "darkorange", "next_beat": "blue"}
+link_names = {"lead": "next wave", "between_leads": "other lead", "next_beat": "next beat"}
+t = np.linspace(0, 1, 100)
+for a, b, kind in small.edges(data="kind"):
+    (x1, y1), (x2, y2) = sorted([place[a], place[b]])
+    height = 0                                   # 0 = straight line
+    if kind == "next_beat":                      # curve above DII, below V1
+        column = WAVES.index(G.nodes[a]["wave"])
+        height = (0.8 + 0.6 * column) * (1 if y1 > 0 else -1)
+    x = x1 + (x2 - x1) * t
+    y = y1 + (y2 - y1) * t + height * 4 * t * (1 - t)
+    plt.plot(x, y, color=link_colors[kind], linewidth=1.5, zorder=1)
+    # write the relation type on the middle of the link
+    plt.text(x[50], y[50], link_names[kind], color=link_colors[kind], fontsize=9,
+             ha="center", va="center", zorder=2,
+             bbox={"facecolor": "white", "edgecolor": "none", "pad": 1})
+
+nx.draw_networkx_nodes(small, place, node_size=2200,
+                       node_color=[COLORS[G.nodes[n]["wave"]] for n in small.nodes])
+nx.draw_networkx_labels(small, place, font_size=10, font_color="white", font_weight="bold",
+                        labels={n: G.nodes[n]["wave"] + "\n" + G.nodes[n]["lead"]
+                                for n in small.nodes})
+plt.text(2.5, 4.8, "BEAT 1", ha="center", fontsize=14)
+plt.text(10.5, 4.8, "BEAT 2", ha="center", fontsize=14)
+plt.ylim(-4.8, 5.4)
+plt.title("Zoom: node = wave + lead, link = type of relation (2 leads, 2 beats)")
+plt.axis("off")
+plt.tight_layout()
+plt.savefig("results/figures/nx_relations.png", dpi=130)
 plt.show()
