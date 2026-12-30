@@ -1,0 +1,8 @@
+problem,GNN,GNN_AGESEX,difference,low_95,high_95,clear?
+1dAVb,0.54,0.493,-0.046,-0.11,0.015,not clear
+RBBB,0.773,0.794,0.02,-0.024,0.071,not clear
+LBBB,0.676,0.695,0.019,-0.029,0.079,not clear
+SB,0.517,0.564,0.047,-0.039,0.125,not clear
+ST,0.645,0.662,0.016,-0.029,0.061,not clear
+AF,0.692,0.664,-0.028,-0.077,0.026,not clear
+MEAN,0.64,0.645,0.005,-0.02,0.028,not clear

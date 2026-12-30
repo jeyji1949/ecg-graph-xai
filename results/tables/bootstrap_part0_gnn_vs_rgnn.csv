@@ -1,0 +1,8 @@
+problem,GNN,RGNN,difference,low_95,high_95,clear?
+1dAVb,0.54,0.449,-0.091,-0.16,-0.012,GNN better
+RBBB,0.773,0.825,0.052,-0.004,0.1,not clear
+LBBB,0.676,0.729,0.053,-0.005,0.105,not clear
+SB,0.517,0.578,0.062,-0.019,0.136,not clear
+ST,0.645,0.608,-0.037,-0.077,0.011,not clear
+AF,0.692,0.656,-0.037,-0.109,0.032,not clear
+MEAN,0.64,0.641,0.0,-0.027,0.025,not clear

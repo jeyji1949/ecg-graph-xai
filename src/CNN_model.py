@@ -41,6 +41,26 @@ class ECGNet(nn.Module):
         return x
 
 
+def scale_age_sex(age, male):
+    """Age and sex as 2 numbers of similar size. Fixed rule, nothing is learned from the data:
+    50 years -> 0, 70 years -> 1, 30 years -> -1; woman -> 0, man -> 1."""
+    return torch.stack([(age - 50) / 20, male], dim=1).float()
+
+
+class ECGNetAgeSex(ECGNet):
+    """The same CNN. Only the last step changes: it also sees age and sex."""
+
+    def __init__(self):
+        super().__init__()                       # all the blocks of ECGNet
+        self.answer = nn.Linear(128 + 2, 6)      # 128 ECG numbers + age + sex -> 6 scores
+
+    def forward(self, x, age_sex):
+        for one_block in [self.block1, self.block2, self.block3, self.block4, self.block5]:
+            x = one_block(x)
+        summary = x.mean(dim=2)                  # the same 128-number summary of the ECG
+        return self.answer(torch.cat([summary, age_sex], dim=1))
+
+
 if __name__ == "__main__":                  # runs only when you start this file
     device = "cuda" if torch.cuda.is_available() else "cpu"
     signals = np.load("data/processed/part0_signals.npy", mmap_mode="r")

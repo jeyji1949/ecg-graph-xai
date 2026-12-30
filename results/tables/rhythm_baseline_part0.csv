@@ -1,0 +1,4 @@
+problem,one_number,PR_AUC,CNN,GNN
+SB,mean gap,0.326,0.675,0.517
+ST,mean gap,0.523,0.708,0.645
+AF,gap variation,0.129,0.58,0.692
