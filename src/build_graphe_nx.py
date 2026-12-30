@@ -3,6 +3,7 @@ import matplotlib.pyplot as plt
 import networkx as nx
 import neurokit2 as nk
 import numpy as np
+import pandas as pd
 from pyvis.network import Network
 from scipy.signal import butter, sosfiltfilt
 
@@ -12,6 +13,16 @@ LEADS = ["DI", "DII", "DIII", "AVR", "AVL", "AVF",
 WAVES = ["P", "QRS", "T"]
 COLORS = {"P": "green", "QRS": "red", "T": "purple"}
 
+
+# ---------- 0. who is this recording? ----------
+exams = pd.read_csv("data/raw/exams.csv")
+row = exams[exams["exam_id"] == EXAM_ID].iloc[0]
+PATIENT = {"exam_id": int(EXAM_ID),
+           "patient_id": int(row["patient_id"]),
+           "age": int(row["age"]),
+           "sex": "male" if row["is_male"] else "female"}
+print("Recording", PATIENT["exam_id"], "| patient", PATIENT["patient_id"],
+      "| age", PATIENT["age"], "|", PATIENT["sex"])
 
 # ---------- 1. open and clean the ECG ----------
 with h5py.File("data/raw/exams_part0.hdf5", "r") as file:
@@ -105,7 +116,7 @@ plt.savefig("results/figures/graph_dots.png", dpi=110)
 
 
 # ---------- 6. put everything in a NetworkX graph ----------
-G = nx.Graph()
+G = nx.Graph(**PATIENT)                           # one graph = one recording of one patient
 for number, node in enumerate(nodes):
     G.add_node(number, **node)                   # ** saves all the dot's information
 G.add_edges_from(links_along_lead, kind="lead")
@@ -124,6 +135,7 @@ for n, d in G.nodes(data=True):
     H.add_node(int(n), label=d["wave"] + " " + d["lead"] + " b" + str(d["beat"] + 1),
                wave=d["wave"], lead=d["lead"], beat=int(d["beat"] + 1),
                gap=round(float(d["gap"]), 2),
+               **PATIENT,                       # repeated on each dot, so the file keeps it
                shape=",".join(str(round(float(v), 3)) for v in d["shape"]),
                viz={"color": {"r": red, "g": green, "b": blue, "a": 1.0},
                     "position": {"x": float(x) * 1000, "y": float(y) * 1000, "z": 0.0},
