@@ -62,10 +62,11 @@ table["patient_id"] = exams.loc[table["exam_id"], "patient_id"].to_numpy()
 table["has_graph"] = [r in gnn_scores for r in val_rows]
 for i, name in enumerate(LABELS):
     table[name + "_true"] = answers[val_rows, i].astype(int)
-    table[name + "_cnn"] = cnn_scores[:, i].round(4)
-    table[name + "_gnn"] = [round(float(gnn_scores[r][i]), 4) if r in gnn_scores else np.nan
+    table[name + "_cnn"] = cnn_scores[:, i]
+    table[name + "_gnn"] = [float(gnn_scores[r][i]) if r in gnn_scores else np.nan
                             for r in val_rows]
-table.to_csv(f"results/tables/val_predictions_{RUN}.csv", index=False)
+# full scores are kept: rounding them creates ties, and ties change the PR-AUC a little
+table.to_csv(f"results/tables/val_predictions_{RUN}.csv", index=False, float_format="%.6f")
 
 # ---------- 6. PR-AUC, on the recordings that both models saw ----------
 both = table[table["has_graph"]]
@@ -76,8 +77,10 @@ summary = pd.DataFrame({
     "CNN": [round(average_precision_score(both[n + "_true"], both[n + "_cnn"]), 3) for n in LABELS],
     "GNN": [round(average_precision_score(both[n + "_true"], both[n + "_gnn"]), 3) for n in LABELS],
 })
-summary.loc[len(summary)] = ["MEAN", "", "", round(summary["CNN"].mean(), 3),
-                             round(summary["GNN"].mean(), 3)]
+mean = pd.DataFrame({"problem": ["MEAN"], "CNN": [round(summary["CNN"].mean(), 3)],
+                     "GNN": [round(summary["GNN"].mean(), 3)]})
+summary = pd.concat([summary, mean], ignore_index=True)
+summary["sick_cases"] = summary["sick_cases"].astype("Int64")       # whole numbers, empty for MEAN
 summary.to_csv(f"results/tables/val_pr_auc_{RUN}.csv", index=False)
 
 print("\nValidation recordings:", len(table), "| with a graph:", len(both))
